@@ -237,7 +237,7 @@ func (s *UserService) UpdateUser(ctx context.Context, in UpdateUserInput) (*repo
 		return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrUpdateUserInternal.Messagef(err.Error()))}
 	}
 
-		if err := q.DeleteUserRoleMappingsByUserID(ctx, uid); err != nil {
+	if err := q.DeleteUserRoleMappingsByUserID(ctx, uid); err != nil {
 		return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrClearUserRoleMappings.Messagef(err.Error()))}
 	}
 	for _, rid := range roleUUIDs {

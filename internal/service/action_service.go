@@ -162,7 +162,7 @@ func (s *ActionService) DeleteAction(ctx context.Context, id string, actorUserID
 		if errors.Is(err, pgx.ErrNoRows) {
 			return []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrActionNotFound.Messagef(id))}
 		}
-			return []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrDeleteActionInternal.Messagef(err.Error()))}
+		return []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrDeleteActionInternal.Messagef(err.Error()))}
 	}
 	return nil
 }

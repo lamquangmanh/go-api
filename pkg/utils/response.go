@@ -23,9 +23,9 @@ func ErrMsg(def constants.ErrorDef, extra ...map[string]any) *errorv1.ErrorItem 
 	}
 
 	return &errorv1.ErrorItem{
-		Code:    int32(def.Code),
-		Message: def.Message,
-		ExtraData:   st,
+		Code:      int32(def.Code),
+		Message:   def.Message,
+		ExtraData: st,
 	}
 }
 

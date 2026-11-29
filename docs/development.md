@@ -27,7 +27,6 @@ export PATH="$(go env GOPATH)/bin:$PATH"
 ## Useful commands
 
 ```bash
-make proto        # generate protobuf Go code
 make sqlc         # generate repository code from SQL
 make tidy         # sync go.mod/go.sum
 make run          # run service without auto reload
@@ -36,6 +35,22 @@ make dev          # run with auto reload via air
 make build        # build binary to bin/grpc
 make docker       # build Docker image
 ```
+
+## Local protobuf development
+
+The generated Go protobuf module is downloaded at the version pinned in
+`go.mod`. To develop against a sibling checkout without changing `go.mod`,
+create a workspace outside the repository:
+
+```bash
+# from the directory containing go-api/ and protobuf/
+go work init ./go-api ./protobuf/gen/go
+```
+
+The `GOWORK` environment variable can also point to a workspace file elsewhere.
+CI and Docker builds use the pinned module independently of this workspace.
+Proto contracts and generated code are maintained in the
+[protobuf repository](https://github.com/lamquangmanh/protobuf).
 
 ## Validation behavior
 

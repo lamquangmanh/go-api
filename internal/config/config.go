@@ -47,8 +47,8 @@ type LoggerConfig struct {
 
 // JWTConfig holds JWT configuration.
 type JWTConfig struct {
-	Secret 				string `yaml:"secret"`
-	ExpirySeconds int  `yaml:"expiry_seconds"`
+	Secret        string `yaml:"secret"`
+	ExpirySeconds int    `yaml:"expiry_seconds"`
 }
 
 // applyDefaults fills optional config values with sensible defaults.

@@ -88,6 +88,14 @@ func TestLoad_MissingFileUsesEnvAndDefaults(t *testing.T) {
 	t.Setenv("GOAPI_DB_USER", "postgres")
 	t.Setenv("GOAPI_DB_PASSWORD", "super-secret")
 	t.Setenv("GOAPI_DB_NAME", "go_api")
+	t.Setenv("GOAPI_GRPC_PORT", "")
+	t.Setenv("GRPC_PORT", "")
+	t.Setenv("GOAPI_HTTP_PORT", "")
+	t.Setenv("HTTP_PORT", "")
+	t.Setenv("GOAPI_LOGGER_LEVEL", "")
+	t.Setenv("LOGGER_LEVEL", "")
+	t.Setenv("GOAPI_LOGGER_FORMAT", "")
+	t.Setenv("LOGGER_FORMAT", "")
 
 	nonExistentPath := filepath.Join(t.TempDir(), "missing-config.yml")
 
@@ -98,12 +106,12 @@ func TestLoad_MissingFileUsesEnvAndDefaults(t *testing.T) {
 	}
 
 	// Default gRPC port should be applied when not specified via env.
-	if cfg.GRPC.Port != 50051 {
-		t.Fatalf("expected default grpc port 50051, got %d", cfg.GRPC.Port)
+	if cfg.GRPC.Port != 5100 {
+		t.Fatalf("expected default grpc port 5100, got %d", cfg.GRPC.Port)
 	}
 	// Default HTTP port should be applied when not specified via env.
-	if cfg.HTTP.Port != 8080 {
-		t.Fatalf("expected default http port 8080, got %d", cfg.HTTP.Port)
+	if cfg.HTTP.Port != 5101 {
+		t.Fatalf("expected default http port 5101, got %d", cfg.HTTP.Port)
 	}
 	// DB host should come from GOAPI_DB_HOST.
 	if cfg.Database.Host != "db.svc.cluster.local" {

@@ -114,7 +114,7 @@ func (h *ModuleHandler) GetModules(ctx context.Context, req *modulev1.GetModules
 	sorts = append(sorts, req.GetSorts()...)
 	filters := make([]*basev1.Filter, 0, len(req.GetFilters()))
 	filters = append(filters, req.GetFilters()...)
-	logger.Info("filters: filters=%d",
+	logger.Info("filters: filters=%v",
 		filters,
 	)
 	items, total, appliedLimit, appliedOffset, err := h.moduleService.ListModules(ctx, modulesvc.ListModulesInput{
@@ -124,7 +124,7 @@ func (h *ModuleHandler) GetModules(ctx context.Context, req *modulev1.GetModules
 		Filters: filters,
 	})
 	if err != nil {
-		logger.Error("error: ",
+		logger.Error("error: %v",
 			err,
 		)
 		return &modulev1.GetModulesResponse{Data: nil, Pagination: &basev1.PaginationResponse{}}, nil

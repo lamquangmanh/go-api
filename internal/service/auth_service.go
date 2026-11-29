@@ -24,7 +24,7 @@ import (
 )
 
 type AuthService struct {
-	q *repository.Queries
+	q   *repository.Queries
 	cfg *config.Config
 }
 

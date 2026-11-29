@@ -14,8 +14,6 @@ gRPC user/role management service built with Go, PostgreSQL, sqlc, and Protocol 
 
 ```bash
 # from go-api/
-make proto-tools
-make proto
 make sqlc
 make tidy
 make migrate-up DB_URL='postgresql://postgres:postgres@localhost:5432/go_api?sslmode=disable'
@@ -53,6 +51,5 @@ make build
 
 ## Proto Contracts
 
-- [User Proto](proto/user/v1/user.proto)
-- [Role Proto](proto/role/v1/role.proto)
-- [Common Proto](proto/common/v1)
+Proto contracts and generated Go code are maintained in the
+[protobuf repository](https://github.com/lamquangmanh/protobuf).

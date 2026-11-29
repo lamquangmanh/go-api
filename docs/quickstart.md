@@ -5,15 +5,12 @@
 - Go 1.25+
 - PostgreSQL
 - make
-- protoc
 - sqlc
 
 ## Run locally
 
 ```bash
 # from go-api/
-make proto-tools
-make proto
 make sqlc
 make tidy
 
