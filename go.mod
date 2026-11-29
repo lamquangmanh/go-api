@@ -13,9 +13,7 @@ require (
 	gopkg.in/yaml.v3 v3.0.1
 )
 
-replace github.com/lamquangmanh/protobuf/gen/go => ./protobuf/gen/go
-// this is old config
-// replace github.com/lamquangmanh/protobuf/gen/go => ../protobuf/gen/go
+replace github.com/lamquangmanh/protobuf/gen/go => ../protobuf/gen/go
 
 require golang.org/x/crypto v0.49.0
 
