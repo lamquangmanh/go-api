@@ -14,8 +14,6 @@ WORKDIR /app
 # Downloading dependencies only runs again if these files change,
 # which speeds up rebuilds when only application code is modified.
 COPY go.mod go.sum ./
-# This is AI suggested to avoid issues with go mod tidy and ensure dependencies are correctly resolved.
-# COPY protobuf/gen/go/go.mod protobuf/gen/go/go.sum ./protobuf/gen/go/
 
 # Download all modules required by the project into the module cache.
 RUN go mod download

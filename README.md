@@ -21,10 +21,12 @@ Real game assets/gameplay and deployment boundaries remain unverified.
 ## Local permission-menu test
 
 Use an **empty, dedicated** PostgreSQL database for this walkthrough. Keep
-`go-api`, `demo-bff`, `demo-fe`, and `protobuf` as sibling directories. The
-Go and BFF dependencies currently use the local `protobuf` checkout, including
-its generated Go and npm files. Prerequisites: Go 1.25+, Node 22, PostgreSQL,
-Redis, and the `golang-migrate` CLI (`make migrate-tool-install`).
+`go-api`, `demo-bff`, `demo-fe`, and `protobuf` as sibling directories.
+For Go, set up a workspace with the local generated module as described in
+[development.md](docs/development.md#local-protobuf-development). The BFF
+uses the local `protobuf` checkout's generated npm files. Prerequisites: Go
+1.25+, Node 22, PostgreSQL, Redis, and the `golang-migrate` CLI
+(`make migrate-tool-install`).
 
 From `go-api/`, set `DB_URL` to your own test database and apply only the first
 14 migrations:
