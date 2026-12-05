@@ -1,5 +1,7 @@
 module go-api
 
+replace github.com/lamquangmanh/protobuf/gen/go => ../protobuf/gen/go
+
 go 1.25.0
 
 require (

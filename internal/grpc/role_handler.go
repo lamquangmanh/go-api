@@ -81,11 +81,16 @@ func (s *RoleHandler) CreateRole(ctx context.Context, req *rolev1.CreateRoleRequ
 		_, err := utils.ResponseError(codes.InvalidArgument, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrRolePayloadRequired)})
 		return nil, err
 	}
+	permissions := make([]rolesvc.RolePermissionInput, 0, len(req.GetRole().GetPermissions()))
+	for _, permission := range req.GetRole().GetPermissions() {
+		permissions = append(permissions, rolesvc.RolePermissionInput{ResourceID: permission.GetResourceId(), ActionID: permission.GetActionId()})
+	}
 	role, errors := s.roleService.CreateRole(ctx, rolesvc.CreateRoleInput{
 		Name:        req.GetRole().GetName(),
 		Description: req.GetRole().GetDescription(),
 		ModuleID:    req.GetRole().GetModuleId(),
 		ActorUserID: req.GetUserId(),
+		Permissions: permissions,
 	})
 	if errors != nil {
 		logger.Error("CreateRole request has errors")
@@ -115,12 +120,17 @@ func (s *RoleHandler) UpdateRole(ctx context.Context, req *rolev1.UpdateRoleRequ
 		_, err := utils.ResponseError(codes.InvalidArgument, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrRolePayloadRequired)})
 		return nil, err
 	}
+	permissions := make([]rolesvc.RolePermissionInput, 0, len(req.GetRole().GetPermissions()))
+	for _, permission := range req.GetRole().GetPermissions() {
+		permissions = append(permissions, rolesvc.RolePermissionInput{ResourceID: permission.GetResourceId(), ActionID: permission.GetActionId()})
+	}
 	_, errors := s.roleService.UpdateRole(ctx, rolesvc.UpdateRoleInput{
 		ID:          req.GetRole().GetRoleId(),
 		Name:        req.GetRole().GetName(),
 		Description: req.GetRole().GetDescription(),
 		ModuleID:    req.GetRole().GetModuleId(),
 		ActorUserID: req.GetUserId(),
+		Permissions: permissions,
 	})
 	if errors != nil {
 		logger.Error("UpdateRole request has errors")

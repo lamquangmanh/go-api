@@ -140,7 +140,7 @@ func (h *ActionHandler) GetActions(ctx context.Context, req *actionv1.GetActions
 		Filters: filters,
 	})
 	if err != nil {
-		return &actionv1.GetActionsResponse{Data: nil, Pagination: &basev1.PaginationResponse{}}, nil
+		return nil, err
 	}
 	data := make([]*actionv1.Action, 0, len(items))
 	for _, item := range items {
@@ -207,7 +207,7 @@ func (h *ActionHandler) UpdateAction(ctx context.Context, req *actionv1.UpdateAc
 		_, err := utils.ResponseError(codes.InvalidArgument, errors)
 		return nil, err
 	}
-	return &actionv1.UpdateActionResponse{}, nil
+	return &actionv1.UpdateActionResponse{Success: true}, nil
 }
 
 // DeleteAction performs a soft-delete for an action.
@@ -216,5 +216,5 @@ func (h *ActionHandler) DeleteAction(ctx context.Context, req *actionv1.DeleteAc
 		_, err := utils.ResponseError(codes.InvalidArgument, errors)
 		return nil, err
 	}
-	return &actionv1.DeleteActionResponse{}, nil
+	return &actionv1.DeleteActionResponse{Success: true}, nil
 }

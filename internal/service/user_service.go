@@ -3,12 +3,14 @@ package service
 import (
 	"context"
 	"errors"
+	"math"
 	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/crypto/bcrypt"
 
 	"go-api/internal/repository"
 	"go-api/pkg/constants"
@@ -76,6 +78,14 @@ func (s *UserService) CreateUser(ctx context.Context, in CreateUserInput) (*repo
 	if len(errMsgs) > 0 {
 		return nil, errMsgs
 	}
+	password := strings.TrimSpace(in.Password)
+	if password == "" {
+		return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrPasswordRequired)}
+	}
+	passwordHash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrCreateUserInternal.Messagef(err))}
+	}
 
 	if u, err := s.q.GetUserByEmail(ctx, strings.ToLower(email)); err == nil && u != nil {
 		return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrEmailAlreadyExists)}
@@ -111,12 +121,21 @@ func (s *UserService) CreateUser(ctx context.Context, in CreateUserInput) (*repo
 		if len(existing) != len(roleUUIDs) {
 			return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrRoleIDsNotExist)}
 		}
+		for _, rid := range roleUUIDs {
+			role, err := q.GetRole(ctx, rid)
+			if err != nil {
+				return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrValidateRoles.Messagef(err))}
+			}
+			if strings.EqualFold(role.Name, "administrator") {
+				return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrReservedAdministratorRole)}
+			}
+		}
 	}
 
 	user, err := q.InsertUser(ctx, repository.InsertUserParams{
 		UserName:      username,
 		Email:         strings.ToLower(email),
-		Password:      in.Password,
+		Password:      string(passwordHash),
 		Phone:         pgtype.Text{String: strings.TrimSpace(in.Phone), Valid: strings.TrimSpace(in.Phone) != ""},
 		Avatar:        pgtype.Text{String: strings.TrimSpace(in.Avatar), Valid: strings.TrimSpace(in.Avatar) != ""},
 		Status:        toRepositoryUserStatus(in.Status),
@@ -207,6 +226,35 @@ func (s *UserService) UpdateUser(ctx context.Context, in UpdateUserInput) (*repo
 	if strings.TrimSpace(in.Email) != "" {
 		newEmail = strings.ToLower(strings.TrimSpace(in.Email))
 	}
+
+	currentRoles, err := q.ListRolesByUser(ctx, repository.ListRolesByUserParams{UserID: uid, Limit: math.MaxInt32})
+	if err != nil {
+		return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrValidateRoles.Messagef(err))}
+	}
+	existingAdminRoles := make(map[uuid.UUID]bool)
+	for _, role := range currentRoles {
+		if strings.EqualFold(role.Name, "administrator") {
+			existingAdminRoles[role.RoleID] = true
+		}
+	}
+	if len(roleUUIDs) > 0 {
+		existing, err := q.GetRolesByIDs(ctx, roleUUIDs)
+		if err != nil {
+			return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrValidateRoles.Messagef(err.Error()))}
+		}
+		if len(existing) != len(roleUUIDs) {
+			return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrRoleIDsNotExist)}
+		}
+		for _, rid := range roleUUIDs {
+			role, err := q.GetRole(ctx, rid)
+			if err != nil {
+				return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrValidateRoles.Messagef(err))}
+			}
+			if strings.EqualFold(role.Name, "administrator") && !existingAdminRoles[rid] {
+				return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrReservedAdministratorRole)}
+			}
+		}
+	}
 	newPhone := existing.Phone
 	if strings.TrimSpace(in.Phone) != "" {
 		newPhone = pgtype.Text{String: strings.TrimSpace(in.Phone), Valid: true}
@@ -241,6 +289,9 @@ func (s *UserService) UpdateUser(ctx context.Context, in UpdateUserInput) (*repo
 		return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrClearUserRoleMappings.Messagef(err.Error()))}
 	}
 	for _, rid := range roleUUIDs {
+		if existingAdminRoles[rid] {
+			continue
+		}
 		if _, err := q.InsertUserRole(ctx, repository.InsertUserRoleParams{
 			UserID:        uid,
 			RoleID:        rid,
@@ -349,11 +400,15 @@ func (s *UserService) ChangePassword(ctx context.Context, userID string, passwor
 	if strings.TrimSpace(password) == "" {
 		return []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrPasswordRequired)}
 	}
+	passwordHash, err := bcrypt.GenerateFromPassword([]byte(strings.TrimSpace(password)), bcrypt.DefaultCost)
+	if err != nil {
+		return []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrUpdateUserInternal.Messagef(err))}
+	}
 	if _, err := s.q.UpdateUser(ctx, repository.UpdateUserParams{
 		UserID:        uid,
 		UserName:      existing.UserName,
 		Email:         existing.Email,
-		Password:      password,
+		Password:      string(passwordHash),
 		Phone:         existing.Phone,
 		Avatar:        existing.Avatar,
 		Status:        existing.Status,

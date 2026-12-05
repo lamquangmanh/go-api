@@ -71,18 +71,19 @@ var (
 	ErrListUsersInternal     = ErrorDef{Code: 20, GrpcCode: codes.Internal, Message: "list users: %v"}
 
 	// Errors of Role Service
-	ErrRoleIDRequired        = ErrorDef{Code: 21, GrpcCode: codes.InvalidArgument, Message: "id is required"}
-	ErrInvalidRoleIDFormat   = ErrorDef{Code: 22, GrpcCode: codes.InvalidArgument, Message: "invalid role id format"}
-	ErrRoleNameRequired      = ErrorDef{Code: 23, GrpcCode: codes.InvalidArgument, Message: "name is required"}
-	ErrRoleNameInvalid       = ErrorDef{Code: 24, GrpcCode: codes.InvalidArgument, Message: "name must be between 2 and 100 characters"}
-	ErrRoleIDsNotExist       = ErrorDef{Code: 25, GrpcCode: codes.InvalidArgument, Message: "one or more role_ids do not exist"}
-	ErrRoleNameAlreadyExists = ErrorDef{Code: 26, GrpcCode: codes.AlreadyExists, Message: "role name already exists"}
-	ErrRoleNotFound          = ErrorDef{Code: 27, GrpcCode: codes.NotFound, Message: "role %s not found"}
-	ErrCreateRoleInternal    = ErrorDef{Code: 28, GrpcCode: codes.Internal, Message: "create role: %v"}
-	ErrGetRoleInternal       = ErrorDef{Code: 29, GrpcCode: codes.Internal, Message: "get role: %v"}
-	ErrUpdateRoleInternal    = ErrorDef{Code: 30, GrpcCode: codes.Internal, Message: "update role: %v"}
-	ErrDeleteRoleInternal    = ErrorDef{Code: 31, GrpcCode: codes.Internal, Message: "delete role: %v"}
-	ErrListRolesInternal     = ErrorDef{Code: 32, GrpcCode: codes.Internal, Message: "list roles: %v"}
+	ErrRoleIDRequired            = ErrorDef{Code: 21, GrpcCode: codes.InvalidArgument, Message: "id is required"}
+	ErrInvalidRoleIDFormat       = ErrorDef{Code: 22, GrpcCode: codes.InvalidArgument, Message: "invalid role id format"}
+	ErrRoleNameRequired          = ErrorDef{Code: 23, GrpcCode: codes.InvalidArgument, Message: "name is required"}
+	ErrRoleNameInvalid           = ErrorDef{Code: 24, GrpcCode: codes.InvalidArgument, Message: "name must be between 2 and 100 characters"}
+	ErrRoleIDsNotExist           = ErrorDef{Code: 25, GrpcCode: codes.InvalidArgument, Message: "one or more role_ids do not exist"}
+	ErrRoleNameAlreadyExists     = ErrorDef{Code: 26, GrpcCode: codes.AlreadyExists, Message: "role name already exists"}
+	ErrReservedAdministratorRole = ErrorDef{Code: 104, GrpcCode: codes.PermissionDenied, Message: "administrator role is managed by migration"}
+	ErrRoleNotFound              = ErrorDef{Code: 27, GrpcCode: codes.NotFound, Message: "role %s not found"}
+	ErrCreateRoleInternal        = ErrorDef{Code: 28, GrpcCode: codes.Internal, Message: "create role: %v"}
+	ErrGetRoleInternal           = ErrorDef{Code: 29, GrpcCode: codes.Internal, Message: "get role: %v"}
+	ErrUpdateRoleInternal        = ErrorDef{Code: 30, GrpcCode: codes.Internal, Message: "update role: %v"}
+	ErrDeleteRoleInternal        = ErrorDef{Code: 31, GrpcCode: codes.Internal, Message: "delete role: %v"}
+	ErrListRolesInternal         = ErrorDef{Code: 32, GrpcCode: codes.Internal, Message: "list roles: %v"}
 
 	// Errors of Module Service
 	ErrModuleIDRequired          = ErrorDef{Code: 45, GrpcCode: codes.InvalidArgument, Message: "id is required"}
@@ -132,6 +133,7 @@ var (
 	ErrMissingResourcesQueryConfig  = ErrorDef{Code: 85, GrpcCode: codes.Internal, Message: "missing query config for resources"}
 	ErrInvalidResourceSort          = ErrorDef{Code: 86, GrpcCode: codes.InvalidArgument, Message: "%v"}
 	ErrInvalidResourceFilter        = ErrorDef{Code: 87, GrpcCode: codes.InvalidArgument, Message: "%v"}
+	ErrInvalidResourceAction        = ErrorDef{Code: 103, GrpcCode: codes.InvalidArgument, Message: "action %s is duplicated or does not belong to this resource"}
 
 	// Additional Errors of Role Service
 	ErrMissingRolesQueryConfig = ErrorDef{Code: 88, GrpcCode: codes.Internal, Message: "missing query config for roles"}

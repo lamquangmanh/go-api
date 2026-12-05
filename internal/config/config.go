@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -15,6 +16,11 @@ type Config struct {
 	Database DatabaseConfig `yaml:"database"`
 	Logger   LoggerConfig   `yaml:"logger"`
 	JWT      JWTConfig      `yaml:"jwt"`
+	Assets   AssetsConfig   `yaml:"assets"`
+}
+
+type AssetsConfig struct {
+	Origin string `yaml:"origin"`
 }
 
 // GRPCConfig holds gRPC server configuration
@@ -90,6 +96,9 @@ func (c *Config) applyDefaults() {
 	if c.JWT.ExpirySeconds == 0 {
 		c.JWT.ExpirySeconds = 86400 // 1 day
 	}
+	if c.Assets.Origin == "" {
+		c.Assets.Origin = "https://assets.invalid"
+	}
 }
 
 func firstNonEmpty(values ...string) string {
@@ -145,14 +154,19 @@ func (c *Config) applyEnvOverrides() {
 
 	c.JWT.Secret = applyStringEnv(c.JWT.Secret, "GOAPI_JWT_SECRET", "JWT_SECRET")
 	c.JWT.ExpirySeconds = applyIntEnv(c.JWT.ExpirySeconds, "GOAPI_JWT_EXPIRY_SECONDS", "JWT_EXPIRY_SECONDS")
+	c.Assets.Origin = applyStringEnv(c.Assets.Origin, "GOAPI_GAME_ASSET_ORIGIN", "GAME_ASSET_ORIGIN")
 }
 
 // DSN builds a PostgreSQL DSN string from the database config fields
 // Format: host=... port=... user=... password=... dbname=... sslmode=...
 func (d *DatabaseConfig) DSN() string {
+	quote := func(value string) string {
+		value = strings.ReplaceAll(value, `\`, `\\`)
+		return "'" + strings.ReplaceAll(value, `'`, `\'`) + "'"
+	}
 	return fmt.Sprintf(
 		"host=%s port=%d user=%s password=%s dbname=%s sslmode=%s",
-		d.Host, d.Port, d.User, d.Password, d.Name, d.SSLMode,
+		quote(d.Host), d.Port, quote(d.User), quote(d.Password), quote(d.Name), quote(d.SSLMode),
 	)
 }
 

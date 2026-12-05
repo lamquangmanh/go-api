@@ -127,7 +127,7 @@ func (h *ModuleHandler) GetModules(ctx context.Context, req *modulev1.GetModules
 		logger.Error("error: %v",
 			err,
 		)
-		return &modulev1.GetModulesResponse{Data: nil, Pagination: &basev1.PaginationResponse{}}, nil
+		return nil, err
 	}
 	data := make([]*modulev1.Module, 0, len(items))
 	for _, item := range items {
@@ -227,7 +227,7 @@ func (h *ModuleHandler) UpdateModule(ctx context.Context, req *modulev1.UpdateMo
 		_, err := utils.ResponseError(codes.InvalidArgument, errors)
 		return nil, err
 	}
-	return &modulev1.UpdateModuleResponse{}, nil
+	return &modulev1.UpdateModuleResponse{Success: true}, nil
 }
 
 // DeleteModule performs a soft-delete for a module.
@@ -237,5 +237,5 @@ func (h *ModuleHandler) DeleteModule(ctx context.Context, req *modulev1.DeleteMo
 		_, err := utils.ResponseError(codes.InvalidArgument, errors)
 		return nil, err
 	}
-	return &modulev1.DeleteModuleResponse{}, nil
+	return &modulev1.DeleteModuleResponse{Success: true}, nil
 }

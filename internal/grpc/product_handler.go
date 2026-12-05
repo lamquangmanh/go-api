@@ -116,7 +116,7 @@ func (h *ProductHandler) GetProducts(ctx context.Context, req *productv1.GetProd
 		Filters: filters,
 	})
 	if err != nil {
-		return &productv1.GetProductsResponse{Data: nil, Pagination: &basev1.PaginationResponse{}}, nil
+		return nil, err
 	}
 	data := make([]*productv1.Product, 0, len(items))
 	for _, item := range items {

@@ -42,12 +42,13 @@ type QueryTableConfig struct {
 }
 
 const (
-	TableProducts  = "products"
-	TableModules   = "modules"
-	TableResources = "resources"
-	TableActions   = "actions"
-	TableRoles     = "roles"
-	TableUsers     = "users"
+	TableProducts    = "products"
+	TableModules     = "modules"
+	TableResources   = "resources"
+	TableActions     = "actions"
+	TableRoles       = "roles"
+	TableUsers       = "users"
+	TablePermissions = "permissions"
 )
 
 // ops builds a set-like map from filter operators for quick membership checks.
@@ -126,10 +127,23 @@ var tableQueryConfigs = map[string]QueryTableConfig{
 			"name":         {Column: "name", DataType: FieldDataTypeText, Sortable: true, AllowedOperators: ops(basev1.FilterOperator_FILTER_OPERATOR_EQUAL, basev1.FilterOperator_FILTER_OPERATOR_LIKE)},
 			"request_type": {Column: "request_type", DataType: FieldDataTypeText, Sortable: true, AllowedOperators: ops(basev1.FilterOperator_FILTER_OPERATOR_EQUAL, basev1.FilterOperator_FILTER_OPERATOR_IN)},
 			"requestType":  {Column: "request_type", DataType: FieldDataTypeText, Sortable: true, AllowedOperators: ops(basev1.FilterOperator_FILTER_OPERATOR_EQUAL, basev1.FilterOperator_FILTER_OPERATOR_IN)},
+			"method":       {Column: "method", DataType: FieldDataTypeText, Sortable: true, AllowedOperators: ops(basev1.FilterOperator_FILTER_OPERATOR_EQUAL, basev1.FilterOperator_FILTER_OPERATOR_IN)},
 			"created_at":   {Column: "created_at", DataType: FieldDataTypeTimestamp, Sortable: true, AllowedOperators: ops(basev1.FilterOperator_FILTER_OPERATOR_EQUAL, basev1.FilterOperator_FILTER_OPERATOR_NOT_EQUAL, basev1.FilterOperator_FILTER_OPERATOR_GREATER_THAN, basev1.FilterOperator_FILTER_OPERATOR_GREATER_THAN_OR_EQUAL, basev1.FilterOperator_FILTER_OPERATOR_LESS_THAN, basev1.FilterOperator_FILTER_OPERATOR_LESS_THAN_OR_EQUAL)},
 			"createdAt":    {Column: "created_at", DataType: FieldDataTypeTimestamp, Sortable: true, AllowedOperators: ops(basev1.FilterOperator_FILTER_OPERATOR_EQUAL, basev1.FilterOperator_FILTER_OPERATOR_NOT_EQUAL, basev1.FilterOperator_FILTER_OPERATOR_GREATER_THAN, basev1.FilterOperator_FILTER_OPERATOR_GREATER_THAN_OR_EQUAL, basev1.FilterOperator_FILTER_OPERATOR_LESS_THAN, basev1.FilterOperator_FILTER_OPERATOR_LESS_THAN_OR_EQUAL)},
 			"updated_at":   {Column: "updated_at", DataType: FieldDataTypeTimestamp, Sortable: true, AllowedOperators: ops(basev1.FilterOperator_FILTER_OPERATOR_EQUAL, basev1.FilterOperator_FILTER_OPERATOR_NOT_EQUAL, basev1.FilterOperator_FILTER_OPERATOR_GREATER_THAN, basev1.FilterOperator_FILTER_OPERATOR_GREATER_THAN_OR_EQUAL, basev1.FilterOperator_FILTER_OPERATOR_LESS_THAN, basev1.FilterOperator_FILTER_OPERATOR_LESS_THAN_OR_EQUAL)},
 			"updatedAt":    {Column: "updated_at", DataType: FieldDataTypeTimestamp, Sortable: true, AllowedOperators: ops(basev1.FilterOperator_FILTER_OPERATOR_EQUAL, basev1.FilterOperator_FILTER_OPERATOR_NOT_EQUAL, basev1.FilterOperator_FILTER_OPERATOR_GREATER_THAN, basev1.FilterOperator_FILTER_OPERATOR_GREATER_THAN_OR_EQUAL, basev1.FilterOperator_FILTER_OPERATOR_LESS_THAN, basev1.FilterOperator_FILTER_OPERATOR_LESS_THAN_OR_EQUAL)},
+		},
+	},
+	TablePermissions: {
+		Table:            "permissions",
+		SelectColumns:    []string{"permission_id", "role_id", "resource_id", "action_id", "created_at", "created_user_id", "updated_at", "updated_user_id", "deleted_at", "deleted_user_id"},
+		SoftDeleteColumn: "deleted_at",
+		DefaultSorts:     []SortClause{{Column: "created_at", Order: "DESC"}},
+		Fields: map[string]QueryField{
+			"permissionId": {Column: "permission_id", DataType: FieldDataTypeUUID, Sortable: true, AllowedOperators: ops(basev1.FilterOperator_FILTER_OPERATOR_EQUAL, basev1.FilterOperator_FILTER_OPERATOR_IN)},
+			"roleId":       {Column: "role_id", DataType: FieldDataTypeUUID, Sortable: true, AllowedOperators: ops(basev1.FilterOperator_FILTER_OPERATOR_EQUAL, basev1.FilterOperator_FILTER_OPERATOR_IN)},
+			"resourceId":   {Column: "resource_id", DataType: FieldDataTypeUUID, Sortable: true, AllowedOperators: ops(basev1.FilterOperator_FILTER_OPERATOR_EQUAL, basev1.FilterOperator_FILTER_OPERATOR_IN)},
+			"actionId":     {Column: "action_id", DataType: FieldDataTypeUUID, Sortable: true, AllowedOperators: ops(basev1.FilterOperator_FILTER_OPERATOR_EQUAL, basev1.FilterOperator_FILTER_OPERATOR_IN)},
 		},
 	},
 	TableRoles: {

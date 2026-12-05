@@ -185,6 +185,7 @@ func (h *ResourceHandler) UpdateResource(ctx context.Context, req *resourcev1.Up
 	actions := make([]resourcesvc.ResourceActionInput, 0, len(req.GetResource().GetActions()))
 	for _, action := range req.GetResource().GetActions() {
 		actions = append(actions, resourcesvc.ResourceActionInput{
+			ID:          action.GetActionId(),
 			Name:        action.GetName(),
 			Description: action.GetDescription(),
 			RequestType: mapRequestTypeFromProto(action.GetRequestType()),

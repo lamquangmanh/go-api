@@ -43,7 +43,12 @@ func (q *Queries) DeleteUserRole(ctx context.Context, arg DeleteUserRoleParams) 
 }
 
 const deleteUserRoleMappingsByUserID = `-- name: DeleteUserRoleMappingsByUserID :exec
-UPDATE user_roles SET deleted_at = NOW() WHERE user_id = $1 AND deleted_at IS NULL
+UPDATE user_roles ur SET deleted_at = NOW()
+WHERE ur.user_id = $1 AND ur.deleted_at IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM roles r
+    WHERE r.role_id = ur.role_id AND LOWER(r.name) = 'administrator' AND r.deleted_at IS NULL
+  )
 `
 
 func (q *Queries) DeleteUserRoleMappingsByUserID(ctx context.Context, userID uuid.UUID) error {

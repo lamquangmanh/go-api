@@ -121,16 +121,18 @@ func (s *UserHandler) GetUser(ctx context.Context, req *userv1.GetUserRequest) (
 		return nil, err
 	}
 	roles, _, _, _, err := s.userService.ListUserRoles(ctx, req.GetUserId(), 1000, 0)
-	if err == nil {
-		roleIDs := make([]string, 0, len(roles))
-		for _, role := range roles {
-			roleIDs = append(roleIDs, role.RoleID.String())
-		}
-		protoUser := userRepoToProto(u)
-		protoUser.RoleIds = roleIDs
-		return &userv1.GetUserResponse{User: protoUser}, nil
+	if err != nil {
+		logger.Error("GetUser failed to list user roles: %v", err)
+		_, grpcErr := utils.ResponseError(codes.Internal, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrGetUserInternal.Messagef(err))})
+		return nil, grpcErr
 	}
-	return &userv1.GetUserResponse{User: userRepoToProto(u)}, nil
+	roleIDs := make([]string, 0, len(roles))
+	for _, role := range roles {
+		roleIDs = append(roleIDs, role.RoleID.String())
+	}
+	protoUser := userRepoToProto(u)
+	protoUser.RoleIds = roleIDs
+	return &userv1.GetUserResponse{User: protoUser}, nil
 }
 
 // UpdateUser delegates to UserService and maps the updated user to a User proto message.

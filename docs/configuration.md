@@ -1,15 +1,15 @@
 # Configuration
 
-Runtime configuration is loaded from `configs/config.yml` and can be overridden by environment variables.
+Runtime configuration is loaded from `configs/config.yml` and can be overridden by environment variables. Migration `DB_URL` is separate: make does not read it from this YAML or auto-load `.env`. See the [local runbook](../../ai/context/local-development.md).
 
 ## YAML config
 
 ```yaml
 grpc:
-  port: 50051
+  port: 5100
 
 http:
-  port: 8080
+  port: 5101
 
 database:
   host: localhost
@@ -27,14 +27,16 @@ logger:
 ## Override config path
 
 ```bash
-GOAPI_CONFIG=/etc/go-api/config.yml make run
+make run CONFIG=/etc/go-api/config.yml
+# For Air or the compiled binary:
+GOAPI_CONFIG=/etc/go-api/config.yml make dev
 ```
 
 ## Environment variable override
 
 ```bash
-GOAPI_GRPC_PORT=50051
-GOAPI_HTTP_PORT=8080
+GOAPI_GRPC_PORT=5100
+GOAPI_HTTP_PORT=5101
 GOAPI_DB_HOST=localhost
 GOAPI_DB_PORT=5432
 GOAPI_DB_USER=postgres
@@ -51,7 +53,15 @@ Fallback aliases are also supported:
 ## Notes
 
 - Environment variables have higher priority than YAML values.
+- Empty env values do not overwrite nonempty YAML values; `CONFIG=/dev/null`
+  with `make run` can be used for env-only configuration.
 - Service can still start with env-only config when config file is missing.
+- Set `GOAPI_JWT_SECRET` to match BFF `JWT_SECRET`. Login currently issues
+  access/refresh tokens for 15 minutes/7 days; `GOAPI_JWT_EXPIRY_SECONDS`
+  does not change those hardcoded login TTLs.
+- `GOAPI_GAME_ASSET_ORIGIN` controls the validated game HTTPS origin.
+  Default `https://assets.invalid` intentionally cannot publish real builds;
+  requirements are in the [game spec](../../ai/tasks/webgame-platform/spec.md).
 
 ## Kubernetes secret example
 

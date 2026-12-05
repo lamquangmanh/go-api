@@ -36,3 +36,9 @@ FROM actions
 WHERE resource_id = $1 AND deleted_at IS NULL
 ORDER BY created_at DESC
 LIMIT $2 OFFSET $3;
+
+-- name: ListAllActionsByResource :many
+SELECT action_id, resource_id, name, description, request_type, url, method, created_at, created_user_id, updated_at, updated_user_id, deleted_at, deleted_user_id
+FROM actions
+WHERE resource_id = $1 AND deleted_at IS NULL
+ORDER BY created_at DESC;

@@ -116,6 +116,41 @@ type Action struct {
 	DeletedUserID pgtype.Text
 }
 
+type Game struct {
+	GameID          uuid.UUID
+	Name            string
+	Slug            string
+	Summary         string
+	BuildKey        pgtype.Text
+	MobileSupported pgtype.Bool
+	DisplayOrder    int32
+	Status          string
+	Revision        int64
+	CreatedAt       pgtype.Timestamptz
+	CreatedUserID   pgtype.Text
+	UpdatedAt       pgtype.Timestamptz
+	UpdatedUserID   pgtype.Text
+	DeletedAt       pgtype.Timestamptz
+	DeletedUserID   pgtype.Text
+}
+
+type MenuItem struct {
+	MenuItemID    uuid.UUID
+	ParentID      pgtype.UUID
+	Name          string
+	Icon          pgtype.Text
+	ResourceID    pgtype.UUID
+	MenuOrder     int32
+	Active        bool
+	CreatedAt     pgtype.Timestamptz
+	CreatedUserID pgtype.Text
+	UpdatedAt     pgtype.Timestamptz
+	UpdatedUserID pgtype.Text
+	DeletedAt     pgtype.Timestamptz
+	DeletedUserID pgtype.Text
+	Description   string
+}
+
 type Module struct {
 	ModuleID      uuid.UUID
 	Name          string
@@ -181,6 +216,14 @@ type Resource struct {
 	UpdatedUserID pgtype.Text
 	DeletedAt     pgtype.Timestamptz
 	DeletedUserID pgtype.Text
+}
+
+type ResourceDefaultView struct {
+	ResourceID    uuid.UUID
+	ActionID      pgtype.UUID
+	UpdatedAt     pgtype.Timestamptz
+	UpdatedUserID pgtype.Text
+	DeletedAt     pgtype.Timestamptz
 }
 
 type Role struct {

@@ -20,6 +20,7 @@ import (
 
 	actionv1 "github.com/lamquangmanh/protobuf/gen/go/proto/action/v1"
 	authv1 "github.com/lamquangmanh/protobuf/gen/go/proto/auth/v1"
+	gamev1 "github.com/lamquangmanh/protobuf/gen/go/proto/game/v1"
 	menuv1 "github.com/lamquangmanh/protobuf/gen/go/proto/menu/v1"
 	modulev1 "github.com/lamquangmanh/protobuf/gen/go/proto/module/v1"
 	permissionv1 "github.com/lamquangmanh/protobuf/gen/go/proto/permission/v1"
@@ -92,7 +93,7 @@ func run() error {
 	userv1.RegisterUserServiceServer(s, us)
 
 	// Wire up RoleService with separated business/service layer.
-	rss := appsvc.NewRoleService(queries)
+	rss := appsvc.NewRoleService(queries, pool)
 	rs := appgrpc.NewRoleHandler(rss)
 	rolev1.RegisterRoleServiceServer(s, rs)
 
@@ -102,7 +103,8 @@ func run() error {
 	authv1.RegisterAuthServiceServer(s, as)
 
 	// Wire up MenuService: hierarchical menu structure for UI
-	ms := appgrpc.NewMenuHandler()
+	menuService := appsvc.NewMenuService(queries, pool)
+	ms := appgrpc.NewMenuHandler(menuService)
 	menuv1.RegisterMenuServiceServer(s, ms)
 
 	// Wire up ResourceService: API resource and action management
@@ -125,10 +127,19 @@ func run() error {
 	act := appgrpc.NewActionHandler(acts)
 	actionv1.RegisterActionServiceServer(s, act)
 
-	// @TODO: implement Permission Handler
 	// Wire up PermissionService: role-based permission management
-	// ps := appgrpc.NewPermissionHandler()
-	// permissionv1.RegisterPermissionServiceServer(s, ps)
+	permissionService := appsvc.NewPermissionService(queries)
+	ps := appgrpc.NewPermissionHandler(permissionService)
+	permissionv1.RegisterPermissionServiceServer(s, ps)
+
+	// Wire up GameService for public catalog and IAM-protected administration.
+	assetValidator, err := appsvc.NewGameBuildValidator(cfg.Assets.Origin, nil)
+	if err != nil {
+		return fmt.Errorf("initialize game build validator: %w", err)
+	}
+	gameService := appsvc.NewGameService(queries, assetValidator)
+	gameHandler := appgrpc.NewGameHandler(gameService, cfg.Assets.Origin)
+	gamev1.RegisterGameServiceServer(s, gameHandler)
 
 	// Register gRPC health service (used by load balancers and k8s probes)
 	hs := health.NewServer()
@@ -143,6 +154,7 @@ func run() error {
 	hs.SetServingStatus(productv1.ProductService_ServiceDesc.ServiceName, healthpb.HealthCheckResponse_SERVING)
 	hs.SetServingStatus(modulev1.ModuleService_ServiceDesc.ServiceName, healthpb.HealthCheckResponse_SERVING)
 	hs.SetServingStatus(actionv1.ActionService_ServiceDesc.ServiceName, healthpb.HealthCheckResponse_SERVING)
+	hs.SetServingStatus(gamev1.GameService_ServiceDesc.ServiceName, healthpb.HealthCheckResponse_SERVING)
 
 	// Register reflection service (enables dynamic service discovery via grpcurl, Postman, etc.)
 	reflection.Register(s)

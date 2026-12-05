@@ -2,6 +2,7 @@ APP_NAME=go-api
 CONFIG ?= configs/config.yml
 GO_BIN := $(shell if [ -n "$$(go env GOBIN)" ]; then echo "$$(go env GOBIN)"; else echo "$$(go env GOPATH)/bin"; fi)
 AIR_BIN := $(GO_BIN)/air
+MIGRATE_BIN := $(GO_BIN)/migrate
 
 .PHONY: run dev dev-install build docker sqlc migrate migrate-tool-install migrate-up migrate-down migrate-status proto proto-tools tidy fmt fmt-check
 
@@ -61,6 +62,7 @@ sqlc:
 migrate-tool-install:
 	go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest
 	@echo "golang-migrate installed successfully"
+	@echo "Installed at: $(MIGRATE_BIN)"
 	@echo "Usage: migrate -path db/migrations -database 'postgres://user:pass@localhost:5432/dbname?sslmode=disable' up"
 
 # Apply all pending migrations
@@ -71,7 +73,7 @@ migrate-up:
 		echo "Usage: make migrate-up DB_URL='postgres://user:pass@localhost:5432/dbname?sslmode=disable'"; \
 		exit 1; \
 	fi
-	migrate -path db/migrations -database "$(DB_URL)" up
+	$(MIGRATE_BIN) -path db/migrations -database "$(DB_URL)" up
 
 # Rollback one migration step
 # Usage: make migrate-down DB_URL='postgres://user:pass@localhost:5432/dbname?sslmode=disable'
@@ -81,7 +83,7 @@ migrate-down:
 		echo "Usage: make migrate-down DB_URL='postgres://user:pass@localhost:5432/dbname?sslmode=disable'"; \
 		exit 1; \
 	fi
-	migrate -path db/migrations -database "$(DB_URL)" down 1
+	$(MIGRATE_BIN) -path db/migrations -database "$(DB_URL)" down 1
 
 # Show current migration version
 # Usage: make migrate-status DB_URL='postgres://user:pass@localhost:5432/dbname?sslmode=disable'
@@ -92,7 +94,7 @@ migrate-status:
 		exit 1; \
 	fi
 	@echo "Current migration version:"
-	@migrate -path db/migrations -database "$(DB_URL)" version
+	@$(MIGRATE_BIN) -path db/migrations -database "$(DB_URL)" version
 
 # Legacy target for backward compatibility - applies all migrations
 # Deprecated: Use make migrate-up instead with DB_URL parameter

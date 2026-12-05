@@ -1,394 +1,158 @@
 # Database Migration Guide
 
-## Overview
+Updated 2026-12-05. The project uses golang-migrate and versioned SQL in
+[db/migrations](../db/migrations/). Run migrations explicitly; starting Go,
+BFF or FE does not apply them. See the
+[three-service runbook](../../ai/context/local-development.md).
 
-This project uses [golang-migrate](https://github.com/golang-migrate/migrate) for database schema versioning and management. Migrations are organized in the `db/migrations/` directory with up/down SQL files for atomic rollback support.
+## Files and current feature migrations
 
-## File Structure
+Each version has `{VERSION}_{description}.up.sql` and `.down.sql`.
+Versions are zero-padded, sequential and never rewritten after deployment.
 
-```
-db/migrations/
-├── 000001_init_users.up.sql
-├── 000001_init_users.down.sql
-├── 000002_create_roles.up.sql
-├── 000002_create_roles.down.sql
-├── 000003_add_audit_columns.up.sql
-└── 000003_add_audit_columns.down.sql
-```
+| Version | File prefix | Purpose |
+| --- | --- | --- |
+| 12 | `000012_create_games` | Game metadata/lifecycle |
+| 13 | `000013_create_menu_items` | Menu configuration |
+| 14 | `000014_seed_game_admin_actions` | System/Game Management actions and menu |
+| 15 | `000015_bootstrap_administrator` | Administrator assignment for the active bootstrap email |
+| 16 | `000016_menu_default_views` | Saved default VIEW and menu invalidation/nested folders |
+| 17 | `000017_seed_iam_menu` | IAM resource/action/menu seeds |
+| 18 | `000018_menu_descriptions` | Optional descriptions, maximum 500 characters |
 
-### Naming Convention
+The current worktree needs migrations through 18. An observed local version
+is only a snapshot; always inspect the target DB before changing it.
 
-- **Pattern**: `{VERSION}_{DESCRIPTION}.{DIRECTION}.sql`
-- **VERSION**: Zero-padded sequence (000001, 000002, etc.)
-- **DESCRIPTION**: Descriptive name in snake_case
-- **DIRECTION**: `up` (apply) or `down` (rollback)
-
-**Examples:**
-
-- `000001_init_users.up.sql` - Create users table
-- `000001_init_users.down.sql` - Drop users table
-- `000002_create_roles.up.sql` - Create roles table
-- `000002_create_roles.down.sql` - Drop roles table
-
-## Installation
-
-### Option 1: Install CLI Tool Locally
+## Tool installation and PATH
 
 ```bash
-# Install golang-migrate CLI
+# Only if the tool is missing:
 make migrate-tool-install
 
-# Verify installation
-migrate -version
+GO_TOOLS_BIN="$(go env GOBIN)"
+if [ -z "$GO_TOOLS_BIN" ]; then GO_TOOLS_BIN="$(go env GOPATH)/bin"; fi
+"$GO_TOOLS_BIN/migrate" -version
 ```
 
-### Option 2: Using Docker
+Go install may succeed even when `migrate` is not on shell PATH. Current
+make targets resolve the binary through GOBIN or GOPATH/bin; use those targets
+or the explicit path above, rather than rewriting the Makefile.
+
+## DB_URL is not runtime YAML
+
+Makefile requires a supplied `DB_URL`; it does not auto-load `.env`, read a
+DSN from `configs/config.yml`, or derive it from runtime `GOAPI_DB_*`.
 
 ```bash
-docker run --rm -v $(pwd)/db/migrations:/migrations migrate/migrate \
-  -path=/migrations \
-  -database "postgresql://user:password@localhost:5432/dbname?sslmode=disable" \
-  up
+# From go-api/, use your actual target DB. Do not commit its credentials.
+export DB_URL='postgres://<user>:<password>@localhost:5432/<database>?sslmode=disable'
+make migrate-status DB_URL="$DB_URL"
 ```
 
-## Usage
-
-### Environment Setup
-
-Create a `.env` file or export the database URL:
+If no migration table exists yet, the CLI may report no version; first verify
+that this is the intended empty database. For existing databases, inspect
+schema/data and take a backup before applying pending migrations.
 
 ```bash
-# PostgreSQL connection string
-export DB_URL="postgresql://go_api_user:go_api_password@localhost:5432/go_api?sslmode=disable"
+make migrate-up DB_URL="$DB_URL"
+# Equivalent direct CLI after configuring GO_TOOLS_BIN above:
+"$GO_TOOLS_BIN/migrate" -path db/migrations -database "$DB_URL" up
 ```
 
-### Apply All Pending Migrations (Up)
+Docker is optional, not a local prerequisite. On macOS Docker Desktop,
+`localhost` inside the migration container is not the host DB; use an
+appropriate container network/host address such as `host.docker.internal`.
+
+## Bootstrap Administrator
+
+Migration 15 requires an existing, non-deleted ACTIVE user with email
+`lamquangmanh@gmail.com`. It assigns the reserved role, not a password, and
+does not create/reset the account.
+
+- **Existing DB:** do not repeat empty-DB setup or recreate users. Check the
+  expected account and migration state, then run only pending migrations.
+- **New empty test DB:** apply 1–14, create the active bootstrap user with a
+  bcrypt hash, then apply 15–18. The exact walkthrough is in the
+  [Go README](../README.md#local-permission-menu-test).
+- Use application password writes for ordinary users; these already hash
+  bcrypt. Direct SQL bootstrap must store a compatible hash.
+- Administrator cannot be assigned through app create/update-user APIs.
+
+The error `bootstrap administrator requires active user ...` means this
+precondition failed. Check the correct database/email/status/deleted state;
+do not reset the whole DB or blindly force its version.
+
+## Version and dirty state
 
 ```bash
-# Using Makefile
-make migrate-up DB_URL='postgresql://user:pass@localhost:5432/dbname?sslmode=disable'
-
-# Using CLI directly
-migrate -path db/migrations -database "postgresql://user:pass@localhost:5432/dbname?sslmode=disable" up
-
-# Using Docker
-docker run --rm -v $(pwd)/db/migrations:/migrations \
-  migrate/migrate -path=/migrations \
-  -database "postgresql://user:pass@host:5432/dbname?sslmode=disable" \
-  up
+make migrate-status DB_URL="$DB_URL"
+psql "$DB_URL" -c 'SELECT version, dirty FROM schema_migrations;'
 ```
 
-### Rollback One Migration (Down)
+golang-migrate stores the current state, not a row-per-migration history.
+A clean version-18 example is one row with `version = 18`, `dirty = false`.
+
+If a migration fails:
+
+1. Stop further migrations; inspect the failed SQL and logs.
+2. Confirm schema/data and whether statements were committed or rolled back.
+3. Back up and prepare a reviewed repair/rollback plan with the actual target
+   version. Fix bootstrap preconditions only after confirming the failed state.
+4. Use CLI `force` only if the verified DB state matches that version; `force`
+   changes migration bookkeeping and does not run/undo SQL.
+5. Recheck state and apply remaining migrations after the repair.
+
+There is no `make migrate-force` target. Do not guess “last good version,”
+drop `schema_migrations`, or use a routine force command to suppress errors.
+
+## Rollback
 
 ```bash
-# Using Makefile
-make migrate-down DB_URL='postgresql://user:pass@localhost:5432/dbname?sslmode=disable'
-
-# Using CLI directly
-migrate -path db/migrations -database "postgresql://user:pass@localhost:5432/dbname?sslmode=disable" down 1
+# On a reviewed/backup-backed target, rolls back exactly one version:
+make migrate-down DB_URL="$DB_URL"
 ```
 
-### Check Current Migration Version
+Rollback is not guaranteed to preserve every new field or succeed when new
+data references the change. Test both success and deliberate refusal:
 
-```bash
-# Using Makefile
-make migrate-status DB_URL='postgresql://user:pass@localhost:5432/dbname?sslmode=disable'
+- 15 removes only the assignment created by that migration.
+- 16 refuses when nested folders make its old constraint unsafe.
+- 17 refuses when user-created permissions/menu items reference seeded data.
+- 18 drops descriptions/constraint but retains menu rows and hierarchy.
 
-# Using CLI directly
-migrate -path db/migrations -database "postgresql://user:pass@localhost:5432/dbname?sslmode=disable" version
-```
+Do not automatically down/up production after a deployment failure. Decide
+whether an application rollback, forward fix or schema rollback is safe,
+considering data loss and consumer compatibility.
 
-### Force-Set Migration Version (Emergency Only)
+## Creating and validating a migration
 
-```bash
-# Force set to version N (use with caution!)
-migrate -path db/migrations -database "postgresql://..." force 3
+1. Choose the next unused version; do not modify an applied file.
+2. Create paired files using the CLI:
 
-# Check dirty state
-migrate -path db/migrations -database "postgresql://..." version
-```
+   ```bash
+   "$GO_TOOLS_BIN/migrate" create -ext sql -dir db/migrations -seq example_change
+   ```
 
-## Creating New Migrations
+   `example_change` is illustrative, not an existing business feature.
 
-### Step 1: Create Migration Files
+3. Write the schema/data change and a safe down path, including guards where
+   reversing would corrupt referenced data.
+4. Update relevant SQL queries and regenerate sqlc if repository shapes change.
+5. On an isolated PostgreSQL database, test up/down/up, expected failure cases,
+   preserved data/audit and backward compatibility with consumers.
+6. Review performance/locking on realistic data, then rehearse on staging
+   before an approved deployment.
 
-```bash
-# Using golang-migrate CLI
-migrate create -ext sql -dir db/migrations -seq add_user_status_column
+For large tables, assess locks and use staged changes/batched data work.
+Concurrent indexes require a compatible non-transactional migration strategy;
+do not assume every SQL operation can run inside one transaction.
 
-# This creates:
-# db/migrations/000004_add_user_status_column.up.sql
-# db/migrations/000004_add_user_status_column.down.sql
-```
+## Deployment scope
 
-### Step 2: Write SQL
+The [Kubernetes example](k8s-deployment.yaml) is an example, not evidence that
+the current deployment runs migrations safely. The user owns infrastructure;
+this feature/documentation work does not modify it or auto-deploy services.
 
-**000004_add_user_status_column.up.sql:**
-
-```sql
--- Add status column to users table
-ALTER TABLE users
-    ADD COLUMN status VARCHAR(50) DEFAULT 'active',
-    ADD COLUMN status_updated_at TIMESTAMPTZ DEFAULT NOW();
-
-CREATE INDEX idx_users_status ON users(status);
-```
-
-**000004_add_user_status_column.down.sql:**
-
-```sql
--- Rollback: Remove status column from users table
-DROP INDEX IF EXISTS idx_users_status;
-
-ALTER TABLE users
-    DROP COLUMN IF EXISTS status,
-    DROP COLUMN IF EXISTS status_updated_at;
-```
-
-### Step 3: Test Migration
-
-```bash
-# Apply migration
-make migrate-up DB_URL='postgresql://...'
-
-# Test your application
-
-# Rollback if issues found
-make migrate-down DB_URL='postgresql://...'
-```
-
-## Kubernetes Deployment
-
-### Init Container Pattern
-
-Use init containers to apply migrations before app startup:
-
-```yaml
-initContainers:
-  - name: db-migrate
-    image: go-api:latest
-    command:
-      - /app/migrate
-      - -path=/app/db/migrations
-      - -database=$(DATABASE_URL)
-      - up
-    env:
-      - name: DATABASE_URL
-        valueFrom:
-          secretKeyRef:
-            name: db-secret
-            key: url
-```
-
-See [docs/k8s-deployment.yaml](k8s-deployment.yaml) for complete example.
-
-### Deployment Process
-
-```bash
-# 1. Build Docker image with migrations included
-docker build -t go-api:v1.2.3 .
-
-# 2. Push to registry
-docker push registry.example.com/go-api:v1.2.3
-
-# 3. Deploy to Kubernetes
-kubectl apply -f docs/k8s-deployment.yaml
-
-# 4. Verify migrations ran
-kubectl logs -f deployment/go-api -c db-migrate
-```
-
-## IMPORTANT CONSIDERATIONS
-
-### ⚠️ Never Break Compatibility
-
-- **Down migrations must always work** - You'll need to rollback for hotfixes
-- **Test down migrations** - Not just up!
-- **Avoid destructive changes without down script** - Example: dropping columns without reversibility
-
-### ⚠️ Zero-Downtime Deployments
-
-For large tables, use **safe migration practices:**
-
-```sql
--- ✅ GOOD: Add column with default, migrate data, then add constraint
-ALTER TABLE users ADD COLUMN email_verified BOOLEAN DEFAULT false;
-UPDATE users SET email_verified = true WHERE verified_at IS NOT NULL;
-ALTER TABLE users ALTER COLUMN email_verified SET NOT NULL;
-
--- ❌ BAD: Immediate breaking changes
-ALTER TABLE users DROP COLUMN status CASCADE;
-```
-
-### ⚠️ High Volume Schema Changes
-
-For tables with millions of rows:
-
-1. Use `CONCURRENTLY` for index creation (separate migration)
-2. Add columns with defaults (non-blocking)
-3. Use batched updates for data migration
-4. Drop old columns in follow-up migration (after verification)
-
-Example:
-
-```sql
--- Safe for large tables
-CREATE INDEX CONCURRENTLY idx_users_status ON users(status);
--- Wrap in try-catch in app code to handle concurrent creation
-```
-
-## Monitoring Migration Status
-
-### Check Applied Migrations
-
-```bash
-psql $DB_URL -c "SELECT * FROM schema_migrations ORDER BY version DESC;"
-```
-
-**Output:**
-
-```
- version |                dirty |
----------+----------------------+
- 3       | f                    |
- 2       | f                    |
- 1       | f                    |
-```
-
-### Handle Dirty State
-
-If a migration fails, the `dirty` flag is set. **Fix it manually:**
-
-```bash
-# 1. Check what went wrong
-psql $DB_URL -c "SELECT * FROM schema_migrations WHERE dirty = true;"
-
-# 2. Manually fix database state if needed
-
-# 3. Reset dirty flag
-make migrate-force DB_VERSION=3  # Force to version 3 (or last good version)
-
-# 4. Retry migration
-make migrate-up DB_URL='...'
-```
-
-## Best Practices
-
-### 1. Version Control Migrations
-
-```bash
-# Always commit migration files to git
-git add db/migrations/
-git commit -m "chore: add migration 000004_add_user_status_column"
-```
-
-### 2. Review Migration PRs
-
-- Verify SQL syntax and correctness
-- Check that down migration also works
-- Test against production data subset locally
-- Review for data loss risks
-
-### 3. Local Development
-
-```bash
-# Start fresh database
-docker-compose up -d postgres
-
-# Apply all migrations
-make migrate-up DB_URL='...'
-
-# Run tests
-go test ./test/...
-```
-
-### 4. Production Deployment
-
-```bash
-# Before deploying new app version:
-# 1. Run migrations on staging
-make migrate-up DB_URL=$STAGING_DB_URL
-
-# 2. Test application on staging
-# 3. Get approval
-# 4. Deploy to production (init container handles migration)
-```
-
-### 5. Rollback Procedure
-
-```bash
-# If deployment fails:
-# 1. Check pod logs
-kubectl logs -f deployment/go-api -c db-migrate
-
-# 2. Rollback kubernetes deployment
-kubectl rollout undo deployment/go-api
-
-# 3. If data corruption, manually fix via DB access
-# 4. Re-apply migrations after fix:
-make migrate-down DB_URL=$PROD_DB_URL  # Rollback last migration
-make migrate-up DB_URL=$PROD_DB_URL    # Try again
-```
-
-## Troubleshooting
-
-### Error: "Dirty database state"
-
-```
-error: Dirty database
-```
-
-**Solution:**
-
-```bash
-# 1. Check what migration failed
-psql $DB_URL -c "SELECT * FROM schema_migrations WHERE dirty = true;"
-
-# 2. Manually fix the database state
-
-# 3. Force reset
-migrate -path db/migrations -database "$DB_URL" force 2  # Force to version 2
-
-# 4. Verify clean state
-migrate -path db/migrations -database "$DB_URL" version
-```
-
-### Error: "Version doesn't exist"
-
-```
-error: Unable to determine dirty state
-```
-
-**Causes:**
-
-- Connection timeout
-- schema_migrations table corrupted
-- Connection string error
-
-**Solution:**
-
-```bash
-# Verify connection
-psql $DB_URL -c "SELECT 1"
-
-# Check schema_migrations table
-psql $DB_URL -c "SELECT * FROM schema_migrations;"
-
-# Recreate if corrupted
-psql $DB_URL -c "DROP TABLE IF EXISTS schema_migrations;"
-make migrate-up DB_URL=$DB_URL  # Will recreate table
-```
-
-### Error: "No change" during migration
-
-Possible causes:
-
-- Idempotent migration (uses `IF NOT EXISTS`) - this is OK
-- Previous partial migration - check dirty state
-- Migration already applied - check version
-
-## References
-
-- [golang-migrate Documentation](https://github.com/golang-migrate/migrate)
-- [PostgreSQL Documentation](https://www.postgresql.org/docs/)
-- [Kubernetes Init Containers](https://kubernetes.io/docs/concepts/workloads/pods/init-containers/)
+Coordinate migration, generated protobuf and consumers for a release. Record
+backup/recovery procedure, rollback constraints, gRPC network protection and
+real game asset/CSP checks separately from successful local API tests.

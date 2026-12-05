@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"go-api/internal/repository"
 	"go-api/pkg/constants"
@@ -19,11 +20,17 @@ import (
 
 // RoleService provides business logic for roles.
 type RoleService struct {
-	q *repository.Queries
+	q    *repository.Queries
+	pool *pgxpool.Pool
 }
 
-func NewRoleService(q *repository.Queries) *RoleService {
-	return &RoleService{q: q}
+func NewRoleService(q *repository.Queries, pool *pgxpool.Pool) *RoleService {
+	return &RoleService{q: q, pool: pool}
+}
+
+type RolePermissionInput struct {
+	ResourceID string
+	ActionID   string
 }
 
 type CreateRoleInput struct {
@@ -31,6 +38,7 @@ type CreateRoleInput struct {
 	Description string
 	ModuleID    string
 	ActorUserID string
+	Permissions []RolePermissionInput
 }
 
 type UpdateRoleInput struct {
@@ -39,6 +47,7 @@ type UpdateRoleInput struct {
 	Description string
 	ModuleID    string
 	ActorUserID string
+	Permissions []RolePermissionInput
 }
 
 type ListRolesInput struct {
@@ -52,6 +61,9 @@ func (s *RoleService) CreateRole(ctx context.Context, in CreateRoleInput) (*repo
 	name := strings.TrimSpace(in.Name)
 	if name == "" {
 		return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrRoleNameRequired)}
+	}
+	if strings.EqualFold(name, "administrator") {
+		return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrReservedAdministratorRole)}
 	}
 	if !utils.ValidateRoleName(name) {
 		return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrRoleNameInvalid)}
@@ -72,7 +84,13 @@ func (s *RoleService) CreateRole(ctx context.Context, in CreateRoleInput) (*repo
 		moduleID = parsedModuleID
 	}
 
-	role, err := s.q.InsertRole(ctx, repository.InsertRoleParams{
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrBeginTransaction.Messagef(err))}
+	}
+	defer tx.Rollback(ctx)
+	q := s.q.WithTx(tx)
+	role, err := q.InsertRole(ctx, repository.InsertRoleParams{
 		Name:          name,
 		Description:   pgtype.Text{String: strings.TrimSpace(in.Description), Valid: strings.TrimSpace(in.Description) != ""},
 		ModuleID:      moduleID,
@@ -81,6 +99,12 @@ func (s *RoleService) CreateRole(ctx context.Context, in CreateRoleInput) (*repo
 	})
 	if err != nil {
 		return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrCreateRoleInternal.Messagef(err.Error()))}
+	}
+	if err := replaceRolePermissions(ctx, q, role.RoleID, in.Permissions, in.ActorUserID); err != nil {
+		return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrUpdateRoleInternal.Messagef(err))}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrCommitTransaction.Messagef(err))}
 	}
 	return role, nil
 }
@@ -110,6 +134,9 @@ func (s *RoleService) UpdateRole(ctx context.Context, in UpdateRoleInput) (*repo
 	}
 
 	name := strings.TrimSpace(in.Name)
+	if strings.EqualFold(name, "administrator") {
+		return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrReservedAdministratorRole)}
+	}
 	description := strings.TrimSpace(in.Description)
 	moduleID := uuid.Nil
 	if strings.TrimSpace(in.ModuleID) != "" {
@@ -131,7 +158,23 @@ func (s *RoleService) UpdateRole(ctx context.Context, in UpdateRoleInput) (*repo
 		}
 	}
 
-	role, err := s.q.UpdateRole(ctx, repository.UpdateRoleParams{
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrBeginTransaction.Messagef(err))}
+	}
+	defer tx.Rollback(ctx)
+	q := s.q.WithTx(tx)
+	current, err := q.GetRole(ctx, rid)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrRoleNotFound.Messagef(in.ID))}
+		}
+		return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrGetRoleInternal.Messagef(err))}
+	}
+	if strings.EqualFold(current.Name, "administrator") {
+		return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrReservedAdministratorRole)}
+	}
+	role, err := q.UpdateRole(ctx, repository.UpdateRoleParams{
 		RoleID:        rid,
 		Name:          name,
 		Description:   pgtype.Text{String: description, Valid: description != ""},
@@ -144,6 +187,12 @@ func (s *RoleService) UpdateRole(ctx context.Context, in UpdateRoleInput) (*repo
 		}
 		return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrUpdateRoleInternal.Messagef(err.Error()))}
 	}
+	if err := replaceRolePermissions(ctx, q, rid, in.Permissions, in.ActorUserID); err != nil {
+		return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrUpdateRoleInternal.Messagef(err))}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrCommitTransaction.Messagef(err))}
+	}
 	return role, nil
 }
 
@@ -152,11 +201,15 @@ func (s *RoleService) DeleteRole(ctx context.Context, id string, actorUserID str
 	if err != nil {
 		return []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrInvalidRoleIDFormat)}
 	}
-	if _, err := s.q.GetRole(ctx, rid); err != nil {
+	role, err := s.q.GetRole(ctx, rid)
+	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrRoleNotFound.Messagef(id))}
 		}
 		return []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrGetRoleInternal.Messagef(err.Error()))}
+	}
+	if strings.EqualFold(role.Name, "administrator") {
+		return []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrReservedAdministratorRole)}
 	}
 	if _, err := s.q.DeleteRole(ctx, repository.DeleteRoleParams{
 		RoleID:        rid,

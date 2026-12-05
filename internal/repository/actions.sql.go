@@ -211,6 +211,47 @@ func (q *Queries) ListActionsByResource(ctx context.Context, arg ListActionsByRe
 	return items, nil
 }
 
+const listAllActionsByResource = `-- name: ListAllActionsByResource :many
+SELECT action_id, resource_id, name, description, request_type, url, method, created_at, created_user_id, updated_at, updated_user_id, deleted_at, deleted_user_id
+FROM actions
+WHERE resource_id = $1 AND deleted_at IS NULL
+ORDER BY created_at DESC
+`
+
+func (q *Queries) ListAllActionsByResource(ctx context.Context, resourceID uuid.UUID) ([]*Action, error) {
+	rows, err := q.db.Query(ctx, listAllActionsByResource, resourceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*Action
+	for rows.Next() {
+		var i Action
+		if err := rows.Scan(
+			&i.ActionID,
+			&i.ResourceID,
+			&i.Name,
+			&i.Description,
+			&i.RequestType,
+			&i.Url,
+			&i.Method,
+			&i.CreatedAt,
+			&i.CreatedUserID,
+			&i.UpdatedAt,
+			&i.UpdatedUserID,
+			&i.DeletedAt,
+			&i.DeletedUserID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateAction = `-- name: UpdateAction :one
 UPDATE actions
 SET resource_id = $2, name = $3, description = $4, request_type = $5, url = $6, method = $7, updated_at = NOW(), updated_user_id = $8

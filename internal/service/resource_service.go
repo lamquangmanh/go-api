@@ -28,11 +28,53 @@ func NewResourceService(q *repository.Queries, pool *pgxpool.Pool) *ResourceServ
 }
 
 type ResourceActionInput struct {
+	ID          string
 	Name        string
 	Description string
 	RequestType repository.RequestType
 	URL         string
 	Method      string
+}
+
+type resourceActionUpdate struct {
+	id     uuid.UUID
+	action ResourceActionInput
+}
+
+func reconcileResourceActions(oldActions []*repository.Action, inputs []ResourceActionInput) ([]resourceActionUpdate, []ResourceActionInput, []uuid.UUID, []*errorv1.ErrorItem) {
+	remaining := make(map[uuid.UUID]struct{}, len(oldActions))
+	for _, action := range oldActions {
+		remaining[action.ActionID] = struct{}{}
+	}
+
+	var updates []resourceActionUpdate
+	var creates []ResourceActionInput
+	for _, action := range inputs {
+		if strings.TrimSpace(action.Name) == "" {
+			return nil, nil, nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrActionNameRequired)}
+		}
+		if strings.TrimSpace(action.ID) == "" {
+			creates = append(creates, action)
+			continue
+		}
+		id, err := uuid.Parse(strings.TrimSpace(action.ID))
+		if err != nil {
+			return nil, nil, nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrInvalidActionIDFormat)}
+		}
+		if _, ok := remaining[id]; !ok {
+			return nil, nil, nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrInvalidResourceAction.Messagef(id.String()))}
+		}
+		delete(remaining, id)
+		updates = append(updates, resourceActionUpdate{id: id, action: action})
+	}
+
+	deletes := make([]uuid.UUID, 0, len(remaining))
+	for _, action := range oldActions {
+		if _, ok := remaining[action.ActionID]; ok {
+			deletes = append(deletes, action.ActionID)
+		}
+	}
+	return updates, creates, deletes, nil
 }
 
 type CreateResourceInput struct {
@@ -171,24 +213,45 @@ func (s *ResourceService) UpdateResource(ctx context.Context, in UpdateResourceI
 		return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrUpdateResourceInternal.Messagef(err.Error()))}
 	}
 
-	oldActions, err := q.ListActionsByResource(ctx, repository.ListActionsByResourceParams{ResourceID: rid, Limit: 10000, Offset: 0})
+	oldActions, err := q.ListAllActionsByResource(ctx, rid)
 	if err != nil {
 		return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrListOldActionsInternal.Messagef(err.Error()))}
 	}
-	for _, oldAction := range oldActions {
+	updates, creates, deletes, actionErrors := reconcileResourceActions(oldActions, in.Actions)
+	if actionErrors != nil {
+		return nil, actionErrors
+	}
+	for _, actionID := range deletes {
 		if _, err := q.DeleteAction(ctx, repository.DeleteActionParams{
-			ActionID:      oldAction.ActionID,
+			ActionID:      actionID,
 			DeletedUserID: pgtype.Text{String: in.ActorUserID, Valid: strings.TrimSpace(in.ActorUserID) != ""},
 		}); err != nil {
 			return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrDeleteOldActionInternal.Messagef(err.Error()))}
 		}
 	}
 
-	for _, action := range in.Actions {
-		aName := strings.TrimSpace(action.Name)
-		if aName == "" {
-			continue
+	for _, update := range updates {
+		action := update.action
+		reqType := action.RequestType
+		if reqType == "" {
+			reqType = repository.RequestTypeVIEW
 		}
+		desc := strings.TrimSpace(action.Description)
+		if _, err := q.UpdateAction(ctx, repository.UpdateActionParams{
+			ActionID:      update.id,
+			ResourceID:    rid,
+			Name:          strings.TrimSpace(action.Name),
+			Description:   pgtype.Text{String: desc, Valid: desc != ""},
+			RequestType:   reqType,
+			Url:           strings.TrimSpace(action.URL),
+			Method:        strings.TrimSpace(action.Method),
+			UpdatedUserID: pgtype.Text{String: in.ActorUserID, Valid: strings.TrimSpace(in.ActorUserID) != ""},
+		}); err != nil {
+			return nil, []*errorv1.ErrorItem{utils.ErrMsg(constants.ErrUpdateActionInternal.Messagef(err.Error()))}
+		}
+	}
+
+	for _, action := range creates {
 		reqType := action.RequestType
 		if reqType == "" {
 			reqType = repository.RequestTypeVIEW
@@ -196,7 +259,7 @@ func (s *ResourceService) UpdateResource(ctx context.Context, in UpdateResourceI
 		desc := strings.TrimSpace(action.Description)
 		if _, err := q.InsertAction(ctx, repository.InsertActionParams{
 			ResourceID:    rid,
-			Name:          aName,
+			Name:          strings.TrimSpace(action.Name),
 			Description:   pgtype.Text{String: desc, Valid: desc != ""},
 			RequestType:   reqType,
 			Url:           strings.TrimSpace(action.URL),
